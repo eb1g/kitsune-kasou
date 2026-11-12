@@ -31,7 +31,7 @@ v86は32bit x86エミュレーターです。今どきの64bit OS全般は動き
 
 ## GitHub Pagesで公開する手順
 
-1. GitHubで新しいリポジトリを作る（名前は例：`kitsune-virtual`、Public）
+1. GitHubで新しいリポジトリを作る（名前は `kitsune-kasou`、Public）
 2. このフォルダの中身をすべてリポジトリ直下にアップロードする
    - gitが使える場合：
      ```bash
@@ -39,11 +39,11 @@ v86は32bit x86エミュレーターです。今どきの64bit OS全般は動き
      git add .
      git commit -m "きつね仮想 初版"
      git branch -M main
-     git remote add origin https://github.com/<あなたのID>/kitsune-virtual.git
+     git remote add origin https://github.com/eb1g/kitsune-kasou.git
      git push -u origin main
      ```
 3. リポジトリの **Settings → Pages** で、Source を **Deploy from a branch**、Branch を **main / (root)** にして Save
-4. 数分待つと `https://<あなたのID>.github.io/kitsune-virtual/` で公開されます
+4. 数分待つと `https://eb1g.github.io/kitsune-kasou/` で公開されます
 
 > 注意：`index.html` をダブルクリック（file://）では動きません。必ず http(s) で配信してください。ローカル確認は `python3 -m http.server 8000` で開けます。
 
