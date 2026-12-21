@@ -14,6 +14,12 @@ const PRESETS = {
   alpine64: { label: "Alpine Linux 64bit（実験）", engine: "v64",
               bzimage: { url: "images64/vmlinuz-virt" }, initrd: { url: "images64/initramfs-alpine.gz" },
               cmdline: "console=tty0 console=ttyS0 panic=-1", memory: 512 },
+  // きつねOS Debian版: 約3.43GiBのISOを丸ごと読まず、Rangeで必要な部分だけ読む。
+  // 実験機能。SeaBIOS(BIOSブート)経由でどこまで進むかは端末性能に大きく依存する。
+  kitsuneos64: { label: "きつねOS Debian版（実験）", engine: "v64",
+              cdrom: { url: "https://foxshare.f5.si/os/kitsune-os-debian13-xfce-calamares-amd64.iso",
+                       async: true, size: 3678208000, fixed_chunk_size: 1048576 },
+              boot_order: 0x213, memory: 2048 },
 };
 
 // 大容量スパースHDD (qcow2)。ファイル自体は小さいが、ゲストからは大容量に見える。
@@ -213,6 +219,16 @@ async function startEmulator(box, extraConfig) {
   }
   if (box.emu.add_listener) {
     box.emu.add_listener("emulator-ready", () => setStatus(box, "動作中", true));
+    let lastDlLog = 0;
+    box.emu.add_listener("download-progress", (e) => {
+      const now = Date.now();
+      if (now - lastDlLog < 2000) return;
+      lastDlLog = now;
+      const loaded = e && (e.loaded ?? e.bytes_loaded ?? e.downloaded);
+      if (typeof loaded === "number" && loaded > 0) {
+        setStatus(box, `動作中（ISO読み込み ${(loaded / 1024 / 1024).toFixed(0)} MB）`, true);
+      }
+    });
     box.emu.add_listener("emulator-error", (err) => {
       if (!box.emu) return;
       setStatus(box, "エラー: " + (err && err.message ? err.message : "起動に失敗しました"), false);
@@ -299,7 +315,31 @@ async function qcow2Config(disk) {
   return { url: disk.url, async: true, size, format: "qcow2" };
 }
 
+// URLのISOサイズを調べる。HEADが使えなければRange 1バイトでContent-Rangeから取る。
+async function fetchRemoteSize(url) {
+  try {
+    const res = await fetch(url, { method: "HEAD" });
+    const len = parseInt(res.headers.get("Content-Length") || "0", 10);
+    if (res.ok && len > 0) return len;
+  } catch (e) { /* Rangeで再試行 */ }
+  const res = await fetch(url, { headers: { Range: "bytes=0-0" } });
+  const cr = res.headers.get("Content-Range") || "";
+  const m = /\/(\d+)\s*$/.exec(cr);
+  if (m) return parseInt(m[1], 10);
+  const len = parseInt(res.headers.get("Content-Length") || "0", 10);
+  if (res.ok && len > 1) return len;
+  throw new Error("URLのISOサイズを取得できませんでした（Range対応とCORS許可が必要です）");
+}
+
 async function bootPreset(box) {
+  try {
+    await bootPresetInner(box);
+  } catch (err) {
+    setStatus(box, "起動失敗: " + (err && err.message ? err.message : err), false);
+  }
+}
+
+async function bootPresetInner(box) {
   if (box.presetKey === "custom" || box.presetKey === "custom64") {
     // フロッピー / CD / ハードディスクを同時接続できる（NT 3.51や95のように
     // 起動フロッピー＋CD＋HDDが必要なWindowsのセットアップにも対応するため）
@@ -310,18 +350,39 @@ async function bootPreset(box) {
     const fdaFile = fileOf("custom-fda-file");
     const cdFile = fileOf("custom-cd-file");
     const hdFile = fileOf("custom-hd-file");
-    if (!fdaFile && !cdFile && !hdFile) {
-      setStatus(box, "イメージファイルを選んでください", false);
+    const cdUrlEl = document.getElementById("custom-cd-url");
+    const cdUrl = cdUrlEl ? cdUrlEl.value.trim() : "";
+    if (!fdaFile && !cdFile && !hdFile && !cdUrl) {
+      setStatus(box, "イメージファイルかCD/DVD URLを指定してください", false);
       return;
     }
     const cfg = {};
     if (fdaFile) cfg.fda = { buffer: await fdaFile.arrayBuffer() };
-    if (cdFile) cfg.cdrom = { buffer: await cdFile.arrayBuffer() };
+    if (cdUrl) {
+      // 大容量ISOは丸ごと読まず、Rangeで必要な部分だけ読む
+      setStatus(box, "ISOのサイズを確認中…", true);
+      const size = await fetchRemoteSize(cdUrl);
+      cfg.cdrom = { url: cdUrl, async: true, size, fixed_chunk_size: 1048576 };
+    } else if (cdFile) {
+      if (box.engine === "v64") {
+        // Fileをそのまま渡し、必要な部分だけsliceで読ませる（全読み込みしない）
+        cfg.cdrom = { buffer: cdFile, async: true, size: cdFile.size };
+      } else if (cdFile.size > 512 * 1024 * 1024) {
+        setStatus(box, "512MBを超えるISOは64bitモードかURL指定で起動してください", false);
+        return;
+      } else {
+        cfg.cdrom = { buffer: await cdFile.arrayBuffer() };
+      }
+    }
     let hasHdd = false;
     if (hdFile) {
-      box.hddBuffer = await hdFile.arrayBuffer();
-      cfg.hda = { buffer: box.hddBuffer };
-      box.el.querySelector('[data-act="hdd-save"]').disabled = false;
+      if (box.engine === "v64" && hdFile.size > 512 * 1024 * 1024) {
+        cfg.hda = { buffer: hdFile, async: true, size: hdFile.size };
+      } else {
+        box.hddBuffer = await hdFile.arrayBuffer();
+        cfg.hda = { buffer: box.hddBuffer };
+        box.el.querySelector('[data-act="hdd-save"]').disabled = false;
+      }
       hasHdd = true;
     }
     if (!hdFile) {
@@ -364,7 +425,7 @@ async function bootPreset(box) {
     // - フロッピーだけ: 0x231 / CDだけ: 0x213
     if (fdaFile && hasHdd && !hdFile) cfg.boot_order = 0x321;
     else if (hasHdd) cfg.boot_order = 0x132;
-    else if (fdaFile) cfg.boot_order = 0x231;
+    else if (fdaFile && !cdFile && !cdUrl) cfg.boot_order = 0x231;
     else cfg.boot_order = 0x213;
     box.customCfg = cfg;
     startEmulator(box, cfg);
@@ -672,6 +733,17 @@ function syncLauncher() {
   const row = $id("custom-row"); if (row) row.hidden = !custom;
   const raw = $id("hdd-raw-wrap"); if (raw) raw.hidden = !custom;
   if (v === "alpine64" && memorySel) memorySel.value = "512";
+  const kNote = $id("kitsuneos-note");
+  if (kNote) kNote.hidden = v !== "kitsuneos64";
+  if (v === "kitsuneos64") {
+    if (memorySel && parseInt(memorySel.value, 10) < 2048) memorySel.value = "2048";
+    if (cpuSel) cpuSel.value = "4";
+    if (netChk) netChk.checked = false;
+    const hddSel = $id("custom-hdd");
+    if (hddSel) hddSel.value = "0";
+  }
+  const warn = $id("memory-warning");
+  if (warn && memorySel) warn.hidden = parseInt(memorySel.value, 10) < 2048;
 }
 
 if (presetSel) {
@@ -699,7 +771,7 @@ if (presetSel) {
     } catch (e) { /* 保存できない環境では何もしない */ }
   };
   presetSel.addEventListener("change", saveLauncher);
-  if (memorySel) memorySel.addEventListener("change", saveLauncher);
+  if (memorySel) memorySel.addEventListener("change", () => { syncLauncher(); saveLauncher(); });
   if (cpuSel) cpuSel.addEventListener("change", saveLauncher);
   if (netChk) netChk.addEventListener("change", saveLauncher);
   if (cpuModeSel) cpuModeSel.addEventListener("change", saveLauncher);
@@ -734,12 +806,30 @@ if (setupPresetBtn) {
     if (src) src.dispatchEvent(new Event("change"));
   });
 }
+const tryKitsuneBtn = $id("try-kitsuneos");
+if (tryKitsuneBtn) {
+  tryKitsuneBtn.addEventListener("click", () => {
+    if (presetSel) presetSel.value = "kitsuneos64";
+    syncLauncher();
+    // メモリを空けるため、他のマシンは止める
+    for (const other of [...boxes]) if (other.emu) stopEmulator(other);
+    const box = createBox("kitsuneos64", 2048, 4, "きつねOS", false, cpuModeSel ? cpuModeSel.value : "jit");
+    bootPreset(box);
+    box.el.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
 syncLauncher();
 
-// 最初に Linux を1台、起動した状態で表示する
+// 最初に Linux を1台、起動した状態で表示する（?preset=kitsuneos64 のときは自動起動しない）
 window.addEventListener("load", () => {
-  const box = createBox("linux", 64, 1, "", true, cpuModeSel ? cpuModeSel.value : "jit");
-  bootPreset(box);
+  const q = new URLSearchParams(location.search);
+  if (q.get("preset") === "kitsuneos64" && presetSel) {
+    presetSel.value = "kitsuneos64";
+    syncLauncher();
+  } else {
+    const box = createBox("linux", 64, 1, "", true, cpuModeSel ? cpuModeSel.value : "jit");
+    bootPreset(box);
+  }
   // 64bitエンジンは裏で先読みしておく（追加した瞬間に起動できるように）
   const preload = () => { loadV64().catch(() => {}); };
   if (typeof requestIdleCallback === "function") requestIdleCallback(preload, { timeout: 3000 });
