@@ -17,7 +17,7 @@ const PRESETS = {
   // きつねOS Debian版: 約3.43GiBのISOを丸ごと読まず、Rangeで必要な部分だけ読む。
   // 実験機能。SeaBIOS(BIOSブート)経由でどこまで進むかは端末性能に大きく依存する。
   kitsuneos64: { label: "きつねOS Debian版（実験）", engine: "v64",
-              cdrom: { url: "https://foxshare.f5.si/os/kitsune-os-debian13-xfce-calamares-amd64.iso",
+              cdrom: { url: "https://foxshare.f5.si/os/kitsune-os-debian13-xfce-calamares-amd64.iso?v=3",
                        async: true, size: 3678208000, fixed_chunk_size: 1048576 },
               boot_order: 0x213, memory: 2048 },
 };
