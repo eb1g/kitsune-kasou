@@ -7,7 +7,7 @@
 <meta name="description" content="きつね仮想は、ブラウザの中で本物のOSを起動する仮想マシンサイトです。Linux / FreeDOS / KolibriOS がインストール不要で動きます。Windows 98/2000/XP・ReactOS・Android-x86 は自分のイメージファイルから起動できます。">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon.png">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 <script src="lib/libv86.js"></script>
 </head>
 <body>
@@ -26,6 +26,7 @@
         <option value="kolibri">KolibriOS（軽量GUI）</option>
         <option value="freedos">FreeDOS</option>
         <option value="alpine64">Alpine Linux 64bit（実験モード）</option>
+        <option value="kitsuneos64">きつねOS Debian版（実験・約3.43GiB）</option>
         <option value="custom">自分のイメージファイル（32bit）</option>
         <option value="custom64">自分のイメージファイル（64bit）</option>
       </select>
@@ -38,6 +39,8 @@
         <option value="256">256 MB</option>
         <option value="512">512 MB</option>
         <option value="1024">1 GB</option>
+        <option value="2048">2 GB</option>
+        <option value="4096">4 GB</option>
       </select>
     </label>
     <label>ネットワーク
@@ -60,7 +63,10 @@
       </select>
     </label>
     <button id="add-box" class="primary">＋ マシンを追加して起動</button>
+    <button id="try-kitsuneos" type="button">🦊 きつねOSを試す（実験）</button>
     <button id="setup-preset" type="button">🚀 セットアップ高速化（おすすめ設定にする）</button>
+    <p class="note" id="memory-warning" hidden>⚠ RAM 2GB以上はブラウザと端末のメモリを大きく使います。空きメモリの少ない端末ではタブや端末が落ちることがあります。他のマシンは止めてから起動してください。</p>
+    <p class="note" id="kitsuneos-note" hidden>きつねOS（Debian版）は約3.43GiBのISOを、丸ごと読み込まず必要な部分だけ少しずつ読みます（Range読み込み）。起動までかなり時間がかかる実験機能で、デスクトップまで進む保証はありません。RAM 2GB・4コア・ネットワークOFF・仮想SSDなしで起動し、他のマシンは止めます。ブートメニューが出たら「Kitsune OS Live」を選んでEnterを押してください。</p>
     <p class="note" id="setup-preset-note" hidden>おすすめ設定にしました：高速CPU・ネットワークOFF・メモリ256MB・FAT32済み高速SSD 2GB。OSのイメージを選んで「マシンを追加して起動」を押してください。</p>
   </div>
   <div class="row" id="custom-row" hidden>
@@ -69,6 +75,9 @@
     </label>
     <label>CD / DVD（.iso）
       <input type="file" id="custom-cd-file" accept=".iso,.img,.bin">
+    </label>
+    <label>CD / DVD URL（Range対応・CORS許可が必要）
+      <input type="url" id="custom-cd-url" placeholder="https://foxshare.f5.si/os/kitsune-os-debian13-xfce-calamares-amd64.iso">
     </label>
     <label>ディスクイメージ（.img）
       <input type="file" id="custom-hd-file" accept=".img,.vhd,.bin">
@@ -129,6 +138,10 @@
     <p>通常モードのエンジン（v86）は32bit専用のため、64bit CPUに対応した別エンジン（v64）を使う実験モードです。Alpine Linux 64bit がそのまま起動できるほか、自分の64bitイメージ（ISOなど）も読み込めます。起動に時間がかかる場合があり、RAMは512MB以上がおすすめです。安定性重視なら通常モードを使ってください。</p>
   </details>
   <details>
+    <summary>きつねOSはブラウザで動きますか？</summary>
+    <p>実験機能です。約3.43GiBのISOを丸ごと読み込まず、必要な部分だけ少しずつ読み込む方式にしました。RAM 2GB以上がおすすめで、起動にはかなり時間がかかります。端末の性能や空きメモリによっては途中で止まったり、タブが落ちたりすることがあります。確実に試すならISOをダウンロードしてUSBから起動してください。</p>
+  </details>
+  <details>
     <summary>画面キーボードはありますか？</summary>
     <p>各マシンの「⌨ キーボード」ボタンを押すと、日本語配列（JIS）の画面キーボードが開きます。半角/全角・変換・無変換・カタカナ/ひらがなキー付きで、スマホやタブレットでの入力に便利です。Shift / Ctrl / Alt / ⊞ キーは押すと保持され、次のキーと組み合わせて送られます（1回入力すると解除されます）。</p>
   </details>
@@ -142,6 +155,6 @@
   <p>🦊 きつね仮想</p>
 </footer>
 
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>
